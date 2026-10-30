@@ -1,0 +1,32 @@
+name: cluster
+
+on:
+  schedule:
+    - cron: '00 22 * * 0'      # 한국 월요일 07:00 = UTC 일요일 22:00
+  workflow_dispatch:           
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+      - run: pip install -r requirements.txt
+
+      - run: python cluster_run.py
+        env: 
+           PG_HOST: ${{ secrets.PG_HOST }}
+           PG_USER: ${{ secrets.PG_USER }}
+           PG_PASSWORD: ${{ secrets.PG_PASSWORD }}
+           PG_PORT: ${{ secrets.PG_PORT }}
+           PG_DB: ${{ secrets.PG_DB }}
+           PROJECT: ${{ secrets.PROJECT }}
+           BUCKET: ${{ secrets.BUCKET }}

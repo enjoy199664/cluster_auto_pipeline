@@ -1,0 +1,10 @@
+pandas
+numpy
+scipy>=1.11
+scikit-learn==1.9.0
+joblib
+python-dotenv
+sqlalchemy
+psycopg2-binary
+google-cloud-storage
+pingouin

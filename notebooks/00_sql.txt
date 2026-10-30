@@ -1,0 +1,89 @@
+# ========한 주문에 대해 여러 결제 방법(boleto, debit, credit 등)으로 결제한 주문들의 행 패턴을 따로 확인============
+select
+*
+from olist.olist_order_payments
+where order_id in (select 
+order_id 
+from olist.olist_order_payments
+where payment_sequential >= 2)
+order by order_id, payment_sequential 
+
+
+# ======== 주문 상태는 어떤 종류에 값이 있나?==========
+select
+distinct order_status 
+from olist.olist_orders 
+
+
+# ================최종 테이블 형성===================================
+create table olist.train_data as 
+with customer_city_state as (
+select -- 유저 유니크 id, 거주 도시, 거주 주
+customer_id, customer_unique_id, customer_city, customer_state 
+
+from olist.olist_customers), 
+
+price_and_freight_catname_weight_volumn as (
+select -- 주문된 물건과 주문 배송비, 주문 총 가격 
+order_id, max(order_item_id) as num_items_at_once, sum(price) as sum_price, 
+sum(freight_value) as sum_freight_value
+
+from olist.olist_order_items 
+
+group by order_id), 
+
+paid_value_with_diff_payment_method as (
+select
+order_id, 
+max(payment_installments) as max_payment_installments,
+max(payment_sequential) as max_payment_sequentials, 
+sum(case when payment_type = 'credit_card' then payment_value else 0 end) as credit_card_paid,
+sum(case when payment_type = 'voucher' then payment_value else 0 end) as voucher_paid,
+sum(case when payment_type = 'boleto' then payment_value else 0 end) as boleto_paid,
+sum(case when payment_type = 'debit_card' then payment_value else 0 end) as debit_paid,
+sum(case when payment_type = 'not_defined' then payment_value else 0 end) as not_defined_paid
+
+from olist.olist_order_payments
+
+group by order_id), -- 주문 총 할부 개월 수, 어떤 방식으로 얼마나 결제 되었는가?
+
+order_review_score_and_message as (
+select
+order_id,
+avg(review_score) as avg_review_score
+from olist.olist_order_reviews
+group by order_id), -- 한 주문에 대한 평균 리뷰 점수
+
+master_table as (
+select 
+order_id,
+customer_id,
+order_purchase_timestamp,
+round(extract(epoch from (order_delivered_customer_date::timestamp - order_purchase_timestamp::timestamp)) / 86400, 3) as days_for_delivery,
+round(extract(epoch from (order_delivered_customer_date::timestamp - order_estimated_delivery_date::timestamp)) / 86400, 3) as days_delayed
+
+from olist.olist_orders 
+
+where order_delivered_customer_date is not null
+and order_estimated_delivery_date is not null
+and order_status not in ('unavailable', 'canceled')
+and order_purchase_timestamp::timestamp >= '2017-01-01'
+and order_purchase_timestamp::timestamp <  '2018-01-01') -- 주문 id, 주문 날짜, 도착까지 걸린 일과 배송지연 총 일 수
+
+select
+mt.order_id, cct.customer_unique_id, cct.customer_city, cct.customer_state,
+mt.order_purchase_timestamp, mt.days_for_delivery, mt.days_delayed,
+
+pafcwv.num_items_at_once, pafcwv.sum_price, pafcwv.sum_freight_value, 
+
+pvwdp.max_payment_installments, pvwdp.max_payment_sequentials, pvwdp.credit_card_paid,
+pvwdp.voucher_paid, pvwdp.boleto_paid, pvwdp.debit_paid, pvwdp.not_defined_paid,
+
+orsam.avg_review_score
+
+from master_table mt 
+
+left join customer_city_state cct on mt.customer_id = cct.customer_id -- 실제 마스터 테이블에 있는 유저만 추출
+left join price_and_freight_catname_weight_volumn pafcwv on mt.order_id = pafcwv.order_id -- 실제 마스터 테이블에 있는 주문만 추출
+left join paid_value_with_diff_payment_method pvwdp on mt.order_id = pvwdp.order_id 
+left join order_review_score_and_message orsam on mt.order_id = orsam.order_id
