@@ -189,7 +189,7 @@ def cluster(df):
         rows.append({
             'var': c,
             'kruskal_pvalue': stats.kruskal(*groups).pvalue,
-            'welch_anova_pvalue': pg.welch_anova(data=new_df, dv=c, between='cluster')['p-unc'].iloc[0],
+            'welch_anova_pvalue': pg.welch_anova(data=new_df, dv=c, between='cluster')['p_unc'].iloc[0],
         })
     pval = pd.DataFrame(rows)
     pval['kruskal_padj'] = stats.false_discovery_control(pval['kruskal_pvalue'])
